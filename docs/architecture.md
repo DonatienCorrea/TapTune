@@ -31,7 +31,10 @@ receiver, go-librespot, runs as a separate user service,
 
 - A Spotify link written on the tag wins over a saved tag ID. Blank, unsupported
   or unreadable tags fall back to the saved tag ID.
-- A podcast show tag looks up the newest playable episode at each tap.
+- A podcast show tag requests the newest episode Spotify reports as playable
+  among the first 50 returned, caching the result for up to 10 minutes. A failed
+  lookup does not start the show at an unverified episode. Receiver acceptance
+  does not confirm audio.
 - Spotify link previews (title, cover) use Spotify's public oEmbed service; no
   account is needed. Saved albums and playlists come from go-librespot.
 - Writing: the reader thread is the only code touching NFC hardware. While a

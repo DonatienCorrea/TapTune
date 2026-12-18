@@ -199,9 +199,12 @@ class PlaybackTests(unittest.TestCase):
     def test_show_tag_starts_its_latest_episode(self):
         fake = self.use(FakeLibrespot(status={}))
         page = {"items": [
-            {"uri": "spotify:episode:old", "name": "Old", "release_date": "2024-01-01"},
-            {"uri": "spotify:episode:new", "name": "Latest", "release_date": "2024-02-01"},
+            {"uri": "spotify:episode:old", "name": "Old", "release_date": "2024-01-01", "is_playable": True},
+            {"uri": "spotify:episode:new", "name": "Latest", "release_date": "2024-02-01", "is_playable": True},
             {"uri": "spotify:episode:locked", "release_date": "2024-03-01", "is_playable": False},
+            {"uri": "spotify:episode:unknown", "release_date": "2024-04-01"},
+            {"uri": "spotify:episode:restricted", "release_date": "2024-05-01",
+             "is_playable": True, "restrictions": {"reason": "unknown"}},
         ]}
         with patch("app.spotify_service.web_api_get", return_value=page) as web_api:
             result = spotify_service.play_content("spotify:show:s")
@@ -210,17 +213,30 @@ class PlaybackTests(unittest.TestCase):
         self.assertEqual(result["episode_name"], "Latest")
         self.assertEqual(result["uri"], "spotify:episode:new")
 
-    def test_show_lookup_failure_plays_the_show_and_empty_show_is_reported(self):
+    def test_show_lookup_failure_does_not_play_unqualified_show(self):
         fake = self.use(FakeLibrespot(status={}, token=None))
         result = spotify_service.play_content("spotify:show:s")
-        self.assertEqual(result["status"], "ok")
-        self.assertEqual(fake.posts, [("/player/play", {"uri": "spotify:show:s"})])
-        with patch("app.spotify_service.web_api_get", return_value={"items": []}):
-            self.assertEqual(spotify_service.play_content("spotify:show:e")["error"], "show_no_episodes")
+        self.assertEqual(result["error"], "show_lookup_failed")
+        self.assertEqual(fake.posts, [])
+
+    def test_rate_limited_lookup_does_not_command_active_phone(self):
+        cluster = {"active_device_id": "phone", "devices": [SELF, PHONE]}
+        fake = self.use(FakeLibrespot(status={}, cluster=cluster))
+        with patch("app.spotify_service.web_api_get", side_effect=spotify_service.RateLimited(30)):
+            self.assertEqual(spotify_service.play_content("spotify:show:s")["error"], "show_lookup_failed")
+        self.assertEqual(fake.posts, [])
+
+    def test_show_with_no_confirmed_playable_episode_is_not_sent(self):
+        fake = self.use(FakeLibrespot(status={}))
+        page = {"items": [{"uri": "spotify:episode:unknown"}, {"uri": "spotify:episode:no", "is_playable": False}]}
+        with patch("app.spotify_service.web_api_get", return_value=page):
+            result = spotify_service.play_content("spotify:show:e")
+        self.assertEqual(result["error"], "show_no_episodes")
+        self.assertEqual(fake.posts, [])
 
     def test_show_lookup_is_cached(self):
         self.use(FakeLibrespot(status={}))
-        page = {"items": [{"uri": "spotify:episode:new", "name": "Latest"}]}
+        page = {"items": [{"uri": "spotify:episode:new", "name": "Latest", "is_playable": True}]}
         with patch("app.spotify_service.web_api_get", return_value=page) as web_api:
             spotify_service.play_content("spotify:show:s")
             spotify_service.play_content("spotify:show:s")

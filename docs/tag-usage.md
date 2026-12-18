@@ -32,7 +32,7 @@ tag. Other tags (for example MIFARE Classic) can still be used with
 | On the tag | Effect |
 | --- | --- |
 | Album, playlist or song | Plays it |
-| Podcast show | Plays its newest episode (looked up at each tap) |
+| Podcast show | Requests its newest episode Spotify reports as playable (results are cached for up to 10 minutes) |
 | `action:play_pause` | Pause / resume |
 | `action:next` (or `action:next_track`) | Next song |
 | `action:volume_up` / `action:volume_down` | Volume +10 / −10 points |

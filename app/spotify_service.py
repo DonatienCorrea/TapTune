@@ -113,7 +113,7 @@ def get_tag_type(value: str) -> Optional[str]:
 def _latest_episode(page: dict) -> Optional[dict]:
     episodes = []
     for episode in page.get("items") or []:
-        if not isinstance(episode, dict) or episode.get("is_playable") is False or episode.get("restrictions"):
+        if not isinstance(episode, dict) or episode.get("is_playable") is not True or episode.get("restrictions"):
             continue
         uri = episode.get("uri")
         if not isinstance(uri, str) or not SPOTIFY_EPISODE_URI_PATTERN.fullmatch(uri):
@@ -262,14 +262,20 @@ def _librespot_play(kind: str, item_id: str, uri: str, position_ms: int) -> dict
     if kind == "show":
         try:
             episode = latest_episode(item_id)
-        except Exception as error:  # noqa: BLE001 - fall back to the show itself.
-            logger.warning("Latest-episode lookup failed (%s); playing the show from its start.", error)
+        except (RateLimited, WebApiError, LibrespotError, LibrespotUnavailable,
+                NotLoggedIn, urllib.error.URLError, OSError, ValueError) as error:
+            logger.warning("Latest-episode lookup failed: %s", error)
+            return {
+                "status": "error",
+                "error": "show_lookup_failed",
+                "message": "Could not check this show's episodes with Spotify. Try again later.",
+            }
         else:
             if episode is None:
                 return {
                     "status": "error",
                     "error": "show_no_episodes",
-                    "message": "No playable episodes were found for this Spotify show.",
+                    "message": "No episodes confirmed playable were found for this Spotify show.",
                 }
             body["skip_to_uri"] = episode["uri"]
     remote = _librespot_remote_active(_librespot_cluster())
@@ -280,7 +286,7 @@ def _librespot_play(kind: str, item_id: str, uri: str, position_ms: int) -> dict
         if position_ms:
             body["position"] = position_ms
         librespot.post("/player/play", body)
-        logger.info("Playing %s on %s.", body.get("skip_to_uri") or uri, settings.SPOTIFY_DEVICE_NAME)
+        logger.info("Playback command sent for %s on %s.", body.get("skip_to_uri") or uri, settings.SPOTIFY_DEVICE_NAME)
         result = {"status": "ok", "mode": "go-librespot", "device": settings.SPOTIFY_DEVICE_NAME}
     if kind == "show" and episode is not None:
         result.update(uri=episode["uri"], episode_name=episode.get("name") or episode["uri"])
