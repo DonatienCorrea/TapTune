@@ -139,14 +139,17 @@ async function picker(job = null, items = []) {
 
 const waiting = { id: "restored", status: "waiting", value: "spotify:album:abc", uid: null };
 
-test("credential-free search opens Spotify to find a podcast to share", async () => {
-  const ui = await picker();
+test("search shows results on the page instead of opening Spotify", async () => {
+  const ui = await picker(null, [{ uri: "spotify:show:abc", name: "Science", kind: "show", detail: "" }]);
   ui.el("podcasts").click();
   ui.el("spotify-search-query").value = "science & stories";
-  ui.el("spotify-external-search").listeners.submit({ preventDefault() {} });
-  assert.deepEqual(ui.opened[0], [
-    "https://open.spotify.com/search/science%20%26%20stories/podcasts", "_blank", "noopener,noreferrer",
-  ]);
+  ui.el("spotify-search").listeners.submit({ preventDefault() {} });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(ui.opened, []);
+  assert.equal(ui.scenario.musicPaths.at(-1), "/api/music/search?q=science+%26+stories&scope=podcasts");
+  assert.equal(ui.el("music-results").children.length, 1);
+  ui.el("music").click();
+  assert.equal(ui.scenario.musicPaths.at(-1), "/api/music?collection=albums");
 });
 
 test("waiting and verified success use distinct structured feedback", async () => {

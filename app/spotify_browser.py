@@ -8,13 +8,16 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import librespot
+from . import librespot, spotify_service
 from .db import get_connection
 from .spotify_service import get_tag_type
 
 
 COLLECTIONS = frozenset({"albums", "playlists", "recent", "playing", "podcasts"})
 PAGE_SIZE = 20
+SEARCH_TYPES = {"music": ("album", "playlist", "track"), "podcasts": ("show",)}
+SEARCH_PAGE_SIZE = 10
+MAX_QUERY_LENGTH = 200
 LINK_ID = re.compile(r"^[A-Za-z0-9]+$")
 # Reopening a tab or reloading the page reuses recent answers instead of
 # calling Spotify again.
@@ -74,6 +77,32 @@ def browse_music(collection, offset=0):
         _remember_titles(result["items"])
         return result
     return _cached((collection, offset), lambda: _fetch_librespot_library(collection, offset))
+
+
+def search_music(query, scope="music", offset=0):
+    """Search Spotify by name with the Pi's go-librespot sign-in."""
+    query = query.strip() if isinstance(query, str) else ""
+    if not query or len(query) > MAX_QUERY_LENGTH or scope not in SEARCH_TYPES:
+        raise ValueError("Enter something to search for")
+    if not 0 <= offset <= 1000:
+        raise ValueError("Invalid page")
+    return _cached(("search", scope, query.casefold(), offset), lambda: _fetch_search(query, scope, offset))
+
+
+def _fetch_search(query, scope, offset):
+    types = SEARCH_TYPES[scope]
+    params = urllib.parse.urlencode({
+        "q": query, "type": ",".join(types), "limit": SEARCH_PAGE_SIZE, "offset": offset,
+    })
+    page = spotify_service.web_api_get("/search?" + params) or {}
+    items, more = [], False
+    for kind in types:
+        section = page.get(kind + "s") or {}
+        more = more or bool(section.get("next"))
+        items.extend(item for raw in section.get("items") or [] if (item := music_item(raw)))
+    # Matching shows would otherwise all appear under Podcasts.
+    _remember_titles([item for item in items if item["kind"] != "show"])
+    return {"items": items, "next": {"offset": offset + SEARCH_PAGE_SIZE} if more else None}
 
 
 def _cached(key, fetch):

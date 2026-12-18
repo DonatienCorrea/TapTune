@@ -138,6 +138,50 @@ class SpotifyBrowserTests(unittest.TestCase):
         self.assertEqual(spotify_browser.music_item(item)["detail"], "")
 
 
+class SpotifySearchTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        database = patch.object(config.settings, "DATABASE_PATH", str(Path(temporary.name) / "tags.db"))
+        database.start()
+        self.addCleanup(database.stop)
+        spotify_browser.clear_cache()
+        self.addCleanup(spotify_browser.clear_cache)
+        patcher = patch.object(spotify_service, "web_api_get")
+        self.web_api_get = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_music_search_returns_albums_playlists_and_tracks_with_paging(self):
+        self.web_api_get.return_value = {
+            "albums": {"items": [album()], "next": "more"},
+            "playlists": {"items": [None, {"uri": "spotify:playlist:p", "name": "Mix", "owner": {"display_name": "Me"}}]},
+            "tracks": {"items": [{"uri": "spotify:track:t", "name": "Song", "artists": [{"name": "A"}]}]},
+        }
+        result = spotify_browser.search_music("  daft & punk ", offset=10)
+        self.web_api_get.assert_called_once_with(
+            "/search?q=daft+%26+punk&type=album%2Cplaylist%2Ctrack&limit=10&offset=10")
+        self.assertEqual([item["uri"] for item in result["items"]],
+                         ["spotify:album:abc", "spotify:playlist:p", "spotify:track:t"])
+        self.assertEqual(result["next"], {"offset": 20})
+        spotify_browser.search_music("Daft & Punk", offset=10)
+        self.web_api_get.assert_called_once()
+
+    def test_podcast_search_does_not_fill_the_podcast_list(self):
+        self.web_api_get.return_value = {"shows": {"items": [
+            {"uri": "spotify:show:s", "name": "Science", "publisher": "Radio"}]}}
+        result = spotify_browser.search_music("science", scope="podcasts")
+        self.assertIn("type=show", self.web_api_get.call_args.args[0])
+        self.assertEqual(result["items"][0]["detail"], "Radio")
+        self.assertIsNone(result["next"])
+        self.assertEqual(spotify_browser.browse_music("podcasts")["items"], [])
+
+    def test_invalid_searches_are_rejected(self):
+        for args in (("",), ("x" * 201,), ("x", "albums"), ("x", "music", -1)):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                spotify_browser.search_music(*args)
+        self.web_api_get.assert_not_called()
+
+
 class MusicWebTests(unittest.TestCase):
     def setUp(self):
         spotify_browser.clear_cache()
@@ -162,7 +206,7 @@ class MusicWebTests(unittest.TestCase):
         for path in ("/", "/fr/"):
             page = self.client.get(path)
             self.assertEqual(page.status_code, 200)
-            for marker in (b'id="link-view"', b'id="music-link-import"', b'id="spotify-external-search"',
+            for marker in (b'id="link-view"', b'id="music-link-import"', b'id="spotify-search"',
                            b'value="playing"', b'id="write-tag"', b'id="assignment"',
                            b'/static/music.js'):
                 self.assertIn(marker, page.data)
@@ -221,6 +265,22 @@ class MusicWebTests(unittest.TestCase):
         self.assertEqual(response.headers["Cache-Control"], "no-store")
         for params in ("offset=no", "offset=-1", "collection=search"):
             self.assertEqual(self.client.get("/api/music?" + params).status_code, 400)
+
+    def test_search_endpoint_returns_results_and_maps_errors(self):
+        with patch("app.web.search_music", return_value={"items": [], "next": None}) as search:
+            response = self.client.get("/api/music/search?q=jazz&scope=podcasts&offset=10")
+        search.assert_called_once_with("jazz", scope="podcasts", offset=10)
+        self.assertEqual(response.json, {"items": [], "next": None})
+        self.assertEqual(response.headers["Cache-Control"], "no-store")
+        for error, code, status in (
+            (ValueError(), "invalid_music_request", 400),
+            (spotify_service.RateLimited(10), "spotify_rate_limit", 429),
+            (librespot.NotLoggedIn(), "spotify_not_signed_in", 409),
+            (spotify_service.WebApiError(403, "/search"), "spotify_unavailable", 502),
+        ):
+            with self.subTest(code=code), patch("app.web.search_music", side_effect=error):
+                response = self.client.get("/api/music/search?q=jazz")
+                self.assertEqual((response.status_code, response.json), (status, {"error": code}))
 
     def test_spotify_link_endpoint_returns_preview_and_rejects_cross_origin(self):
         item = {"uri": "spotify:show:abc", "name": "Podcast", "kind": "show"}
