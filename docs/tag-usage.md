@@ -7,9 +7,10 @@
 1. Open `http://taptune.local/` on a phone or computer on the same Wi-Fi.
 2. Choose music:
    - **Recently played**: named music and shows played on this Pi, newest first.
-   - **Music**: choose saved albums, playlists, or what's playing. You can also paste a Spotify share link.
-   - **Podcasts**: choose a previously imported show, or search in Spotify,
-     then use **Share → Copy link** and paste the show link into TapTune.
+   - **Music**: choose saved albums, playlists, or what's playing, or search
+     albums, playlists, and songs by name. You can also paste a Spotify share link.
+   - **Podcasts**: choose a previously imported show, search shows by name, or
+     paste a Spotify show link.
 3. Choose **Write tag**. **This replaces what is on the tag.**
 4. Within 60 seconds, place the tag on the **Pi's reader** and leave it until
    the page says **Tag written** and **Verified**.

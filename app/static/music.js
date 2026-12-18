@@ -5,6 +5,7 @@
   const results = el("music-results");
   let category = "recent";
   let collection = "recent";
+  let search = null;
   let nextPage = null;
   let requestNumber = 0;
   let selected = null;
@@ -211,14 +212,16 @@
     results.setAttribute("aria-busy", "true");
     message("music-status", t.loading);
     try {
-      const data = await api(`/api/music?${new URLSearchParams({ collection, ...page })}`);
+      const data = await api(search
+        ? `/api/music/search?${new URLSearchParams({ ...search, ...page })}`
+        : `/api/music?${new URLSearchParams({ collection, ...page })}`);
       if (number !== requestNumber) return;
       if (category === "music") connection(t.connection_live, t.connection_note);
       data.items.forEach(addItem);
       updateSelection();
       nextPage = data.next;
       el("load-more").hidden = !nextPage;
-      message("music-status", shown.size ? "" : t[`empty_${collection}`]);
+      message("music-status", shown.size ? "" : t[search ? "empty_search" : `empty_${collection}`]);
       updateControls();
     } catch (error) {
       if (number !== requestNumber) return;
@@ -322,17 +325,20 @@
 
   document.querySelectorAll("[data-collection]").forEach((button) => {
     button.addEventListener("click", () => {
+      search = null;
       category = button.dataset.collection;
       collection = category === "music" ? el("music-source-select").value : category;
       loadMusic();
     });
     el("music-source-select").addEventListener("change", () => {
+      search = null;
       collection = el("music-source-select").value;
       loadMusic();
     });
   });
   el("music-link-import").addEventListener("submit", async (event) => {
     event.preventDefault();
+    search = null;
     const number = showView(false);
     results.setAttribute("aria-busy", "true");
     message("music-status", t.loading);
@@ -354,12 +360,12 @@
       if (number === requestNumber) results.setAttribute("aria-busy", "false");
     }
   });
-  el("spotify-external-search").addEventListener("submit", (event) => {
+  el("spotify-search").addEventListener("submit", (event) => {
     event.preventDefault();
     const query = el("spotify-search-query").value.trim();
     if (!query) return;
-    const suffix = category === "podcasts" ? "/podcasts" : "";
-    window.open(`https://open.spotify.com/search/${encodeURIComponent(query)}${suffix}`, "_blank", "noopener,noreferrer");
+    search = { q: query, scope: category === "podcasts" ? "podcasts" : "music" };
+    loadMusic();
   });
   el("load-more").addEventListener("click", () => loadMusic(true));
   el("retry-music").addEventListener("click", () => loadMusic());

@@ -7,7 +7,7 @@ from .config import settings
 from .db import get_tag_by_uid, list_tags, upsert_tag
 from .spotify_service import dispatch_tag_value, get_tag_type
 from . import spotify_service
-from .spotify_browser import LinkPreviewUnavailable, browse_music, import_spotify_link
+from .spotify_browser import LinkPreviewUnavailable, browse_music, import_spotify_link, search_music
 from .nfc_reader import reader_supported
 from .tag_writer import TagWriter, WriterBusy
 from . import setup as setup_state
@@ -58,8 +58,9 @@ TRANSLATIONS = {
         "spotify_link_button": "Load link",
         "spotify_search_label": "Search Spotify by name",
         "spotify_search_placeholder": "Artist, album, song, or podcast…",
-        "spotify_search_button": "Search in Spotify",
-        "spotify_search_help": "Opens Spotify in a new tab. Use Share → Copy link, then paste it below.",
+        "spotify_search_button": "Search",
+        "spotify_search_help": "Results appear below. You can also paste a Spotify link.",
+        "empty_search": "No results. Try other words or paste a Spotify link.",
         "spotify_link_invalid": "Paste a valid Spotify album, playlist, track, or podcast-show link.",
         "spotify_link_unavailable": "Spotify could not load this link preview. Check the internet connection and try again.",
         "album": "Album",
@@ -170,8 +171,9 @@ TRANSLATIONS = {
         "spotify_link_button": "Charger le lien",
         "spotify_search_label": "Rechercher un nom sur Spotify",
         "spotify_search_placeholder": "Artiste, album, morceau ou podcast…",
-        "spotify_search_button": "Rechercher sur Spotify",
-        "spotify_search_help": "Spotify s’ouvre dans un nouvel onglet. Utilisez Partager → Copier le lien, puis collez-le ci-dessous.",
+        "spotify_search_button": "Rechercher",
+        "spotify_search_help": "Les résultats s’affichent ci-dessous. Vous pouvez aussi coller un lien Spotify.",
+        "empty_search": "Aucun résultat. Essayez d’autres mots ou collez un lien Spotify.",
         "spotify_link_invalid": "Collez un lien Spotify valide vers un album, une playlist, un morceau ou un podcast.",
         "spotify_link_unavailable": "Spotify n’a pas pu charger l’aperçu. Vérifiez la connexion Internet et réessayez.",
         "album": "Album",
@@ -285,6 +287,26 @@ def create_app() -> Flask:
             return api_error("spotify_not_signed_in", 409)
         except (spotify_service.LibrespotUnavailable, spotify_service.LibrespotError) as error:
             app.logger.warning("Spotify browsing failed: go-librespot is unavailable (%s).", error)
+            return api_error("spotify_unavailable", 502)
+        return api_response(result)
+
+    @app.get("/api/music/search")
+    def music_search():
+        try:
+            result = search_music(
+                request.args.get("q", ""), scope=request.args.get("scope", "music"),
+                offset=int(request.args.get("offset", "0")),
+            )
+        except ValueError:
+            return api_error("invalid_music_request", 400)
+        except spotify_service.RateLimited as error:
+            return rate_limit_response(error.seconds)
+        except spotify_service.NotLoggedIn:
+            app.logger.warning("Spotify search needs the Pi to be signed in to Spotify (go-librespot).")
+            return api_error("spotify_not_signed_in", 409)
+        except (spotify_service.LibrespotUnavailable, spotify_service.LibrespotError,
+                spotify_service.WebApiError, OSError) as error:
+            app.logger.warning("Spotify search failed (%s).", error)
             return api_error("spotify_unavailable", 502)
         return api_response(result)
 
