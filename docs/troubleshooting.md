@@ -30,7 +30,7 @@ for help.
 | A tag can't be written | Use an unlocked NTAG213/215/216 and the Pi's reader. Keep the tag still until **Verified**. See [supported tags](tag-usage.md#supported-tags). |
 | Something fails just after boot | Wait a minute: TapTune retries by itself while the Spotify receiver starts. If it lasts, use **Restart the Pi** on the Activity log page. |
 | No albums or playlists on the music page | First check the Spotify sign-in on the [setup page](raspberry-pi-service.md#4-finish-setup-on-your-phone). |
-| A podcast starts from its first episode | Choose TapTune in Spotify → Devices once more, then tap again. |
+| A podcast tag fails or is silent | Check the Activity log and `journalctl --user -u taptune-go-librespot.service`. A lookup failure means TapTune could not verify an episode; a playback command being sent does not guarantee audio. Check whether the episode is available in Spotify. |
 | Reader not found | See [Hardware setup](hardware-setup.md#if-it-doesnt-work). |
 | `TapTune-Setup` Wi-Fi doesn't appear | It appears only when no known network works, about a minute after boot. Check `TAPTUNE_WIFI_SETUP` isn't `false`. |
 | Install says `.env` can be read by other users | Run `chmod 600 .env` from the TapTune folder. |

@@ -106,7 +106,8 @@ class ActivityTests(unittest.TestCase):
     def test_show_dispatch_records_resolved_episode_name_and_uri(self):
         spotify_service.clear_web_api_state()
         self.addCleanup(spotify_service.clear_web_api_state)
-        page = {"items": [{"uri": "spotify:episode:newest", "name": "Morning news", "release_date": "2026-11-07"}]}
+        page = {"items": [{"uri": "spotify:episode:newest", "name": "Morning news",
+                           "release_date": "2026-11-07", "is_playable": True}]}
         with patch.object(spotify_service, "web_api_get", return_value=page), \
                 patch.object(librespot, "require_session", return_value={}), \
                 patch.object(librespot, "devices", return_value=None), \
@@ -117,7 +118,7 @@ class ActivityTests(unittest.TestCase):
         row = activity.list_activity()[0][0]
         self.assertEqual(row["value"], "spotify:show:news")
         self.assertEqual(row["resolved_uri"], "spotify:episode:newest")
-        self.assertEqual(row["message"], "Morning news")
+        self.assertEqual(row["message"], "Playback command sent for Morning news.")
 
     def test_simulator_records_its_results(self):
         with patch("app.simulate.dispatch_tag_value", return_value={"status": "ok", "mode": "go-librespot"}):

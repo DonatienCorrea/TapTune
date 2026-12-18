@@ -44,10 +44,11 @@ def record_playback(uid, value, source, result):
     result = result if isinstance(result, dict) else {"status": "ok"}
     status = result.get("status", "ok")
     success = status == "ok"
-    message = (
-        result.get("episode_name") or "Playback command sent to Spotify."
-        if success else result.get("message") or result.get("error") or status
-    )
+    if success:
+        message = (f"Playback command sent for {result['episode_name']}."
+                   if result.get("episode_name") else "Playback command sent to Spotify.")
+    else:
+        message = result.get("message") or result.get("error") or status
     record_activity(
         "playback", "INFO" if success else "ERROR", source, message,
         uid=uid, value=value, resolved_uri=result.get("uri") or "",
